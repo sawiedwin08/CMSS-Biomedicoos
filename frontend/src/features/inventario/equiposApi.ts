@@ -73,6 +73,7 @@ export interface DatosEquipo {
   fecha_vencimiento_invima: string | null
   // Mantenimiento / operación
   periodicidad_mantenimiento: string | null
+  periodicidad_calibracion: string | null
   fecha_ultimo_mantenimiento: string | null
   calibracion_si: boolean
   calibracion_no: boolean
@@ -183,4 +184,61 @@ export async function descargarPlantilla(): Promise<void> {
   a.click()
   a.remove()
   URL.revokeObjectURL(url)
+}
+
+export interface ExportarEquiposPayload {
+  encabezados: string[]
+  filas: string[][]
+  titulo: string
+  nombre_archivo: string
+}
+
+/** Envía filas ya armadas en el cliente y descarga el Excel que arma el backend. */
+export async function exportarEquiposExcel(payload: ExportarEquiposPayload): Promise<void> {
+  const res = await api.post('/equipos/exportar', payload, { responseType: 'blob' })
+  const url = URL.createObjectURL(res.data as Blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = payload.nombre_archivo
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}
+
+// ---- Plantillas de texto reutilizables (recomendaciones / descripción funcional) ----
+
+export type CategoriaPlantillaTexto = 'recomendaciones' | 'descripcion_funcional'
+
+export interface PlantillaTexto {
+  id: number
+  categoria: string
+  nombre: string
+  contenido: string
+}
+
+export async function listarPlantillasTexto(
+  categoria: CategoriaPlantillaTexto,
+): Promise<PlantillaTexto[]> {
+  const { data } = await api.get<PlantillaTexto[]>('/equipos/plantillas-texto', {
+    params: { categoria },
+  })
+  return data
+}
+
+export async function crearPlantillaTexto(
+  categoria: CategoriaPlantillaTexto,
+  nombre: string,
+  contenido: string,
+): Promise<PlantillaTexto> {
+  const { data } = await api.post<PlantillaTexto>('/equipos/plantillas-texto', {
+    categoria,
+    nombre,
+    contenido,
+  })
+  return data
+}
+
+export async function eliminarPlantillaTexto(id: number): Promise<void> {
+  await api.delete(`/equipos/plantillas-texto/${id}`)
 }

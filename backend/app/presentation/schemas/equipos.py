@@ -1,6 +1,7 @@
 """Schemas Pydantic para equipos (RF-001..007)."""
 from datetime import date
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -94,6 +95,7 @@ class EquipoBase(BaseModel):
 
     # --- Mantenimiento / operación ---
     periodicidad_mantenimiento: str | None = Field(default=None, max_length=100)
+    periodicidad_calibracion: str | None = Field(default=None, max_length=100)
     fecha_ultimo_mantenimiento: date | None = None
     calibracion_si: bool = False
     calibracion_no: bool = False
@@ -138,3 +140,30 @@ class ImportacionResultado(BaseModel):
     total: int
     creados: int
     errores: list[ErrorFilaRead]
+
+
+class ExportarEquiposRequest(BaseModel):
+    """Datos ya armados en el cliente para volcar a un Excel (p. ej. el cronograma)."""
+
+    encabezados: list[str] = Field(min_length=1, max_length=40)
+    filas: list[list[str]] = Field(default_factory=list, max_length=20000)
+    titulo: str = Field(default="Equipos", max_length=60)
+    nombre_archivo: str = Field(default="equipos.xlsx", max_length=120)
+
+
+CategoriaPlantillaTexto = Literal["recomendaciones", "descripcion_funcional"]
+
+
+class PlantillaTextoCreate(BaseModel):
+    categoria: CategoriaPlantillaTexto
+    nombre: str = Field(min_length=1, max_length=200)
+    contenido: str = Field(default="", max_length=10000)
+
+
+class PlantillaTextoRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    categoria: str
+    nombre: str
+    contenido: str

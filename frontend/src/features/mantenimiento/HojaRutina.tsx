@@ -11,7 +11,6 @@ import {
   cambiarEstadoOT,
   guardarPdfHojaRutina,
 } from './mantenimientoApi'
-import { cerrarAlClicFuera } from '../../shared/ui/overlay'
 
 interface HojaRutinaProps {
   ot: OTRead
@@ -64,8 +63,8 @@ export function HojaRutina({
   const [repuestos, setRepuestos] = useState<Repuesto[]>([])
   const [guardando, setGuardando] = useState(false)
   const [mensaje, setMensaje] = useState<{ tipo: 'exito' | 'error'; texto: string } | null>(null)
-  const [observaciones, setObservaciones] = useState<Record<number, string>>({})
-  const [pasoObsModal, setPasoObsModal] = useState<{ id: number; desc: string } | null>(null)
+  // Campo único de observaciones para ambas actas.
+  const [observacion, setObservacion] = useState(ot.observaciones_generales || '')
 
   // Firmas - Recibe a satisfacción
   const [firmaIzq, setFirmaIzq] = useState({ nombre: '', cargo: '', cc: '', invima: '', tarjeta: '', imagen: '' })
@@ -138,22 +137,10 @@ export function HojaRutina({
       .filter(r => r)
       .join('; ')
 
-    let obsCompletas = diagnostico || ''
-    const obsChecklist = Object.entries(observaciones)
-      .filter(([_, obs]) => obs && obs.trim())
-      .map(([pasoId, obs]) => {
-        const paso = checklist?.pasos.find(p => p.id === Number(pasoId))
-        return `${paso?.descripcion}: ${obs}`
-      })
-      .join('\n')
-
-    if (obsChecklist) {
-      obsCompletas = obsCompletas ? `${obsCompletas}\n\n${obsChecklist}` : obsChecklist
-    }
-
     const datos: any = {
       descripcion: falla || undefined,
-      observaciones: obsCompletas || undefined,
+      observaciones: diagnostico || undefined,
+      observaciones_generales: observacion,
     }
     if (repuestos.length > 0) datos.repuestos = repuestosString
     return datos
@@ -280,7 +267,7 @@ export function HojaRutina({
                   <img src={logo} alt="Logo" style={{ maxHeight: '55px', maxWidth: '95%' }} />
                 </td>
                 <td style={{ border: '1px solid #666', padding: '6px', textAlign: 'center', verticalAlign: 'middle', fontSize: '11px', fontWeight: 'bold' }}>
-                  RUTINA DE MANTENIMIENTO<br />
+                  RUTINA DE MANTENIMIENTO-{ot.tipo === 'correctivo' ? 'CORRECTIVO' : 'PREVENTIVO'}<br />
                   <span style={{ fontSize: '9px', fontWeight: 'normal' }}>Protocolo de mantenimiento de equipo biomédico • Centro Médico Valle de Atriz</span>
                 </td>
                 <td style={{ border: '1px solid #666', padding: '4px', fontSize: '9px', verticalAlign: 'top' }}>
@@ -341,14 +328,12 @@ export function HojaRutina({
                 <th style={{ border: '1px solid #333', padding: '8px 6px', textAlign: 'center', fontWeight: 'bold', width: '6%', fontSize: '11px' }}>R</th>
                 <th style={{ border: '1px solid #333', padding: '8px 6px', textAlign: 'center', fontWeight: 'bold', width: '6%', fontSize: '11px' }}>NR</th>
                 <th style={{ border: '1px solid #333', padding: '8px 6px', textAlign: 'center', fontWeight: 'bold', width: '6%', fontSize: '11px' }}>PA</th>
-                <th style={{ border: '1px solid #333', padding: '8px 6px', textAlign: 'left', fontWeight: 'bold', fontSize: '11px', letterSpacing: '0.5px' }}>OBSERVACIONES</th>
               </tr>
             </thead>
             <tbody>
               {checklist?.pasos && checklist.pasos.length > 0 ? (
                 checklist.pasos.map((paso, idx) => {
                   const estado = ejecucion[paso.id]
-                  const obsText = observaciones[paso.id]
                   const bgColor = idx % 2 === 0 ? '#f9f9f9' : '#fff'
                   return (
                     <tr key={paso.id} style={{ height: '24px', backgroundColor: bgColor }}>
@@ -356,28 +341,6 @@ export function HojaRutina({
                       <td style={{ border: '1px solid #ddd', padding: '4px 2px', textAlign: 'center', fontSize: '13px', color: '#333', verticalAlign: 'middle' }}>{estado === 'R' ? '☑' : '☐'}</td>
                       <td style={{ border: '1px solid #ddd', padding: '4px 2px', textAlign: 'center', fontSize: '13px', color: '#333', verticalAlign: 'middle' }}>{estado === 'NR' ? '☑' : '☐'}</td>
                       <td style={{ border: '1px solid #ddd', padding: '4px 2px', textAlign: 'center', fontSize: '13px', color: '#333', verticalAlign: 'middle' }}>{estado === 'PA' ? '☑' : '☐'}</td>
-                      <td style={{ border: '1px solid #ccc', padding: '2px 4px', fontSize: '8px', display: 'flex', alignItems: 'center', gap: '4px', justifyContent: 'space-between' }}>
-                        <span>{obsText || ''}</span>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            setPasoObsModal({ id: paso.id, desc: paso.descripcion })
-                          }}
-                          style={{
-                            background: 'none',
-                            border: 'none',
-                            cursor: 'pointer',
-                            padding: '0 4px',
-                            fontSize: '14px',
-                            color: obsText ? '#0066cc' : '#ccc',
-                            flexShrink: 0,
-                          }}
-                          className="no-print"
-                          title="Agregar observación"
-                        >
-                          📝
-                        </button>
-                      </td>
                     </tr>
                   )
                 })
@@ -385,7 +348,44 @@ export function HojaRutina({
             </tbody>
           </table>
 
-          {/* FIRMAS — preventivo: solo ENTREGA; correctivo: ambas */}
+          {/* OBSERVACIONES (campo único) */}
+          <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '2px', fontSize: '9px' }}>
+            <tbody>
+              <tr style={{ backgroundColor: '#1e5a96', color: '#fff' }}>
+                <td style={{ border: '1px solid #666', padding: '4px 5px', fontWeight: 'bold' }}>OBSERVACIONES</td>
+              </tr>
+              <tr>
+                <td style={{ border: '1px solid #666', padding: '3px 5px' }}>
+                  <textarea
+                    value={observacion}
+                    onChange={(e) => setObservacion(e.target.value)}
+                    onClick={(e) => e.stopPropagation()}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    style={{
+                      width: '100%',
+                      minHeight: '70px',
+                      padding: '3px 4px',
+                      border: 'none',
+                      fontFamily: 'inherit',
+                      fontSize: '10px',
+                      boxSizing: 'border-box',
+                      resize: 'vertical',
+                      lineHeight: '1.5',
+                      backgroundImage: 'linear-gradient(to bottom, transparent 14px, #d0d0d0 14px)',
+                      backgroundSize: '100% 15px',
+                      backgroundRepeat: 'repeat',
+                      backgroundPosition: '0 3px',
+                      backgroundColor: '#fff',
+                    }}
+                    className="no-print"
+                  />
+                  <div style={{ whiteSpace: 'pre-wrap', fontSize: '10px', lineHeight: '1.5', minHeight: '60px', display: 'none' }} className="print-only">{observacion}</div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          {/* FIRMAS — preventivo: solo REALIZADO POR; correctivo: ambas */}
           <div style={{ display: 'grid', gridTemplateColumns: ot.tipo === 'preventivo' ? '1fr' : '1fr 1fr', gap: '2px', marginBottom: '2px', fontSize: '9px' }}>
             {/* FIRMA IZQUIERDA (no aplica en preventivo) */}
             {ot.tipo !== 'preventivo' && (
@@ -437,7 +437,7 @@ export function HojaRutina({
 
             {/* FIRMA DERECHA */}
             <div style={{ border: '1px solid #666', padding: '6px 5px', display: 'flex', flexDirection: 'column', gap: '4px' }} onClick={(e) => e.stopPropagation()}>
-              <div style={{ fontWeight: 'bold', fontSize: '8px', backgroundColor: '#1e5a96', color: '#fff', padding: '3px 4px' }}>ENTREGA</div>
+              <div style={{ fontWeight: 'bold', fontSize: '8px', backgroundColor: '#1e5a96', color: '#fff', padding: '3px 4px' }}>REALIZADO POR</div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '3px', fontSize: '7px' }}>
                 <div>
@@ -484,40 +484,6 @@ export function HojaRutina({
 
         </section>}
 
-      {/* MODAL DE OBSERVACIONES */}
-      {pasoObsModal && (
-        <div className="modal-overlay" onMouseDown={cerrarAlClicFuera(() => setPasoObsModal(null))}>
-          <div className="modal card" onClick={(e) => e.stopPropagation()}>
-            <div className="detail-head">
-              <h3>Observación: {pasoObsModal.desc}</h3>
-              <button className="btn-ghost" onClick={() => setPasoObsModal(null)}>
-                <X size={18} />
-              </button>
-            </div>
-            <textarea
-              value={observaciones[pasoObsModal.id] || ''}
-              onChange={(e) => setObservaciones({ ...observaciones, [pasoObsModal.id]: e.target.value })}
-              placeholder="Escriba la observación..."
-              style={{
-                width: '100%',
-                height: '120px',
-                padding: '12px',
-                border: '1px solid var(--color-border)',
-                borderRadius: '6px',
-                fontFamily: 'inherit',
-                fontSize: '14px',
-                boxSizing: 'border-box',
-              }}
-            />
-            <div className="modal-actions" style={{ marginTop: '12px' }}>
-              <button className="btn-ghost" onClick={() => setPasoObsModal(null)}>
-                Listo
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* ========== PÁGINA 2: REPORTE DE MANTENIMIENTO (Calibración/Otros) ========== */}
       {(ot.tipo === 'calibracion' || ot.tipo === 'otra') && <section className="hr-pagina">
           {/* ENCABEZADO */}
@@ -533,7 +499,7 @@ export function HojaRutina({
                   <img src={logo} alt="Logo" style={{ maxHeight: '55px', maxWidth: '95%' }} />
                 </td>
                 <td style={{ border: '1px solid #666', padding: '6px', textAlign: 'center', verticalAlign: 'middle', fontSize: '11px', fontWeight: 'bold' }}>
-                  REPORTE DE MANTENIMIENTO DE EQUIPO BIOMEDICO<br />
+                  {ot.tipo === 'calibracion' ? 'RUTINA DE MANTENIMIENTO-CALIBRACION' : 'REPORTE DE MANTENIMIENTO DE EQUIPO BIOMEDICO'}<br />
                   <span style={{ fontSize: '9px', fontWeight: 'normal' }}>Formato de reporte de mantenimiento • Centro Médico Valle de Atriz</span>
                 </td>
                 <td style={{ border: '1px solid #666', padding: '4px', fontSize: '9px', verticalAlign: 'top' }}>
@@ -760,6 +726,43 @@ export function HojaRutina({
             </tbody>
           </table>
 
+          {/* OBSERVACIONES (campo único) */}
+          <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '2px', fontSize: '9px' }}>
+            <tbody>
+              <tr style={{ backgroundColor: '#1e5a96', color: '#fff' }}>
+                <td style={{ border: '1px solid #666', padding: '4px 5px', fontWeight: 'bold' }}>Observaciones:</td>
+              </tr>
+              <tr>
+                <td style={{ border: '1px solid #666', padding: '3px 5px' }}>
+                  <textarea
+                    value={observacion}
+                    onChange={(e) => setObservacion(e.target.value)}
+                    onClick={(e) => e.stopPropagation()}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    style={{
+                      width: '100%',
+                      minHeight: '70px',
+                      padding: '3px 4px',
+                      border: 'none',
+                      fontFamily: 'inherit',
+                      fontSize: '10px',
+                      boxSizing: 'border-box',
+                      resize: 'vertical',
+                      lineHeight: '1.5',
+                      backgroundImage: 'linear-gradient(to bottom, transparent 14px, #d0d0d0 14px)',
+                      backgroundSize: '100% 15px',
+                      backgroundRepeat: 'repeat',
+                      backgroundPosition: '0 3px',
+                      backgroundColor: '#fff',
+                    }}
+                    className="no-print"
+                  />
+                  <div style={{ whiteSpace: 'pre-wrap', fontSize: '10px', lineHeight: '1.5', minHeight: '60px', display: 'none' }} className="print-only">{observacion}</div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
           {/* REPUESTOS */}
           <div style={{ border: '1px solid #666', marginBottom: '2px', fontSize: '9px' }}>
             <div style={{ backgroundColor: '#1e5a96', color: '#fff', padding: '4px 5px', fontWeight: 'bold', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -920,7 +923,7 @@ export function HojaRutina({
 
             {/* FIRMA DERECHA */}
             <div style={{ border: '1px solid #666', padding: '6px 5px', display: 'flex', flexDirection: 'column', gap: '4px' }} onClick={(e) => e.stopPropagation()}>
-              <div style={{ fontWeight: 'bold', fontSize: '8px', backgroundColor: '#1e5a96', color: '#fff', padding: '3px 4px' }}>ENTREGA</div>
+              <div style={{ fontWeight: 'bold', fontSize: '8px', backgroundColor: '#1e5a96', color: '#fff', padding: '3px 4px' }}>REALIZADO POR</div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '3px', fontSize: '7px' }}>
                 <div>

@@ -76,6 +76,7 @@ export interface Equipo {
   fecha_vencimiento_invima: string | null
   // Mantenimiento / operación
   periodicidad_mantenimiento: string | null
+  periodicidad_calibracion: string | null
   fecha_ultimo_mantenimiento: string | null
   calibracion_si: boolean
   calibracion_no: boolean
@@ -208,7 +209,9 @@ export function semaforoVencimiento(
 // Meses/días que suma cada periodicidad para calcular el próximo mantenimiento.
 const PERIODO_MESES: Record<string, number> = {
   mensual: 1,
+  bimensual: 2,
   trimestral: 3,
+  cuatrimestral: 4,
   semestral: 6,
   anual: 12,
 }

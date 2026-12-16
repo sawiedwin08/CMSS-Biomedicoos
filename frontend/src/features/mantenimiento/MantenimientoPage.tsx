@@ -44,6 +44,7 @@ export function MantenimientoPage() {
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [filtroEstado, setFiltroEstado] = useState<EstadoOT | 'todas'>('todas')
+  const [filtroTipo, setFiltroTipo] = useState<TipoMantenimiento | 'todos'>('todos')
   const [seleccionada, setSeleccionada] = useState<OTRead | null>(null)
   const [mostrarCrearOT, setMostrarCrearOT] = useState(false)
   const [mensaje, setMensaje] = useState<string | null>(null)
@@ -91,9 +92,9 @@ export function MantenimientoPage() {
     })
   }
 
-  const ordenesFiltradas = filtroEstado === 'todas'
-    ? ordenes
-    : ordenes.filter(o => o.estado === filtroEstado)
+  const ordenesFiltradas = ordenes
+    .filter((o) => filtroEstado === 'todas' || o.estado === filtroEstado)
+    .filter((o) => filtroTipo === 'todos' || o.tipo === filtroTipo)
 
   // Seleccionables: todas menos las completadas (bloqueadas).
   const idsSeleccionables = ordenesFiltradas
@@ -125,13 +126,13 @@ export function MantenimientoPage() {
         className={`tab ${tab === 'ot' ? 'activo' : ''}`}
         onClick={() => cambiarTab('ot')}
       >
-        Órdenes de trabajo
+        Mantenimiento Individual
       </button>
       <button
         className={`tab ${tab === 'equipos' ? 'activo' : ''}`}
         onClick={() => cambiarTab('equipos')}
       >
-        Mantenimientos
+        Mantenimientos por lotes
       </button>
     </div>
   )
@@ -150,7 +151,7 @@ export function MantenimientoPage() {
       {tabsBar}
       <div className="card">
         <div className="detail-head">
-          <h2>Órdenes de Trabajo</h2>
+          <h2>Mantenimiento Individual</h2>
           <button
             className="btn btn-primary btn-ico"
             onClick={() => setMostrarCrearOT(true)}
@@ -161,7 +162,7 @@ export function MantenimientoPage() {
 
         {error && <div className="alert-error" style={{ marginBottom: '16px' }}>{error}</div>}
 
-        {/* Filtros */}
+        {/* Filtros por estado */}
         <form className="filtros">
           {(['todas', 'pendiente', 'en_progreso', 'completada', 'cancelada'] as const).map((estado) => (
             <button
@@ -171,6 +172,20 @@ export function MantenimientoPage() {
               onClick={() => setFiltroEstado(estado)}
             >
               {estado === 'todas' ? 'Todas' : ETIQUETAS_ESTADO[estado]}
+            </button>
+          ))}
+        </form>
+
+        {/* Filtros por tipo de mantenimiento */}
+        <form className="filtros" style={{ marginTop: 8 }}>
+          {(['todos', 'preventivo', 'correctivo', 'calibracion', 'otra'] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              className={`btn ${filtroTipo === t ? 'btn-primary' : 'btn-ghost'}`}
+              onClick={() => setFiltroTipo(t)}
+            >
+              {t === 'todos' ? 'Todos los tipos' : `${EMOJIS_TIPO[t]} ${t.charAt(0).toUpperCase()}${t.slice(1)}`}
             </button>
           ))}
         </form>

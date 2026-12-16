@@ -1,8 +1,12 @@
-import { Printer } from 'lucide-react'
+import { Printer, FileCheck } from 'lucide-react'
+import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import jsPDF from 'jspdf'
+import html2canvas from 'html2canvas'
 
 import logo from '../../assets/logo-valle-atriz.png'
 import type { Equipo } from '../../entities/equipo'
+import { subirDocumento } from './documentosApi'
 
 // Valores fijos de la plantilla oficial (GDB-HV1).
 const NIT = '830504400-8'
@@ -75,23 +79,93 @@ export function HojaVida({
   equipo: e,
   fotoUrl,
   onCerrar,
+  onGuardado,
 }: {
   equipo: Equipo
   fotoUrl: string | null
   onCerrar: () => void
+  /** Se llama tras firmar y guardar el PDF (para refrescar los documentos del equipo). */
+  onGuardado?: () => void
 }) {
+  const docRef = useRef<HTMLDivElement>(null)
+  const [guardando, setGuardando] = useState(false)
+  const [mensaje, setMensaje] = useState<{ tipo: 'exito' | 'error'; texto: string } | null>(null)
+
+  // Captura cada hoja (.hv-pagina ya tiene tamaño A4) y la coloca llenando una página del PDF,
+  // tal cual se ve en la previsualización (sin márgenes vacíos alrededor).
+  const generarPdfBlob = async (): Promise<Blob> => {
+    const el = docRef.current
+    if (!el) throw new Error('No se encontró la hoja para generar el PDF.')
+    const paginas = Array.from(el.querySelectorAll<HTMLElement>('.hv-pagina'))
+    if (paginas.length === 0) throw new Error('No se encontró el contenido de la hoja.')
+    const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' })
+    const pageW = pdf.internal.pageSize.getWidth()
+    const pageH = pdf.internal.pageSize.getHeight()
+    for (let i = 0; i < paginas.length; i++) {
+      const canvas = await html2canvas(paginas[i], {
+        scale: 2,
+        backgroundColor: '#ffffff',
+        useCORS: true,
+      })
+      const imgData = canvas.toDataURL('image/jpeg', 0.92)
+      if (i > 0) pdf.addPage()
+      pdf.addImage(imgData, 'JPEG', 0, 0, pageW, pageH)
+    }
+    return pdf.output('blob')
+  }
+
+  // Genera el PDF de la hoja de vida y lo sube a la carpeta de Documentos del equipo.
+  const firmarYGuardar = async () => {
+    setGuardando(true)
+    setMensaje(null)
+    try {
+      const blob = await generarPdfBlob()
+      const nombre = `Hoja de Vida ${v(e.codigo_interno) || e.id}.pdf`
+      const archivo = new File([blob], nombre, { type: 'application/pdf' })
+      await subirDocumento(e.id, archivo, 'hoja_de_vida')
+      onGuardado?.()
+      setMensaje({
+        tipo: 'exito',
+        texto: '✅ Hoja de vida guardada en la carpeta de Documentos del equipo.',
+      })
+      setTimeout(() => onCerrar(), 1800)
+    } catch (err) {
+      setMensaje({ tipo: 'error', texto: '❌ Error al guardar la hoja de vida.' })
+      console.error(err)
+    } finally {
+      setGuardando(false)
+    }
+  }
+
   return createPortal(
     <div className="hv-overlay">
-      <div className="hv-barra no-print">
-        <button className="btn-primary btn-ico" onClick={() => window.print()}>
+      <div className="hv-barra no-print" style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+        <button className="btn-primary btn-ico" onClick={firmarYGuardar} disabled={guardando}>
+          <FileCheck size={16} /> {guardando ? 'Procesando...' : 'Guardar'}
+        </button>
+        <button className="btn-primary btn-ico" onClick={() => window.print()} disabled={guardando}>
           <Printer size={16} /> Imprimir / Guardar como PDF
         </button>
-        <button className="btn-ghost" onClick={onCerrar}>
+        <button className="btn-ghost" onClick={onCerrar} disabled={guardando}>
           Cerrar
         </button>
+        {mensaje && (
+          <span
+            style={{
+              padding: '4px 10px',
+              borderRadius: '6px',
+              fontSize: '13px',
+              fontWeight: 500,
+              backgroundColor: mensaje.tipo === 'exito' ? '#d4edda' : '#f8d7da',
+              color: mensaje.tipo === 'exito' ? '#155724' : '#721c24',
+            }}
+          >
+            {mensaje.texto}
+          </span>
+        )}
       </div>
 
-      <div className="hv-doc">
+      <div className="hv-doc" ref={docRef}>
         {/* ===================== PÁGINA 1 ===================== */}
         <section className="hv-pagina">
           <Encabezado pagina={1} />

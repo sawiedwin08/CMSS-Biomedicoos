@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.application.dto.equipos import FiltroEquipos
 from app.domain.entities.equipo import Equipo
 from app.domain.enums.estado_ot import EstadoOT
+from app.domain.enums.tipo_mantenimiento import TipoMantenimiento
 from app.domain.exceptions import RecursoNoEncontrado
 from app.infrastructure.models.equipo import Equipo as EquipoModel
 from app.infrastructure.models.orden_trabajo import OrdenTrabajo
@@ -25,7 +26,8 @@ _CAMPOS = (
     "modo_adquisicion", "propiedad", "proveedor_id", "fecha_adquisicion", "costo_adquisicion",
     "orden_compra", "fecha_inicial_garantia", "fecha_final_garantia", "fecha_instalacion",
     "fecha_funcionamiento", "registro_invima", "fecha_vencimiento_invima",
-    "periodicidad_mantenimiento", "fecha_ultimo_mantenimiento", "calibracion_si",
+    "periodicidad_mantenimiento", "periodicidad_calibracion",
+    "fecha_ultimo_mantenimiento", "calibracion_si",
     "calibracion_no", "equipo_movil", "equipo_fijo", "accesorios", "descripcion_funcional",
 )
 # Campos de tipo lista que deben normalizarse a [] cuando la BD devuelve NULL.
@@ -55,13 +57,18 @@ class EquipoRepositorySQLAlchemy:
         return {campo: getattr(e, campo) for campo in _CAMPOS}
 
     def _ultimo_mant_por_ot(self, equipo_ids: list[int]) -> dict[int, date]:
-        """Fecha de cierre de la OT completada más reciente, por equipo."""
+        """Fecha de cierre de la OT preventiva completada más reciente, por equipo.
+
+        Solo preventivo: la calibración tiene su propio ciclo y no debe mover
+        la base del cronograma de mantenimiento preventivo.
+        """
         if not equipo_ids:
             return {}
         filas = self._session.execute(
             select(OrdenTrabajo.equipo_id, func.max(OrdenTrabajo.fecha_cierre))
             .where(
                 OrdenTrabajo.estado == EstadoOT.COMPLETADA,
+                OrdenTrabajo.tipo == TipoMantenimiento.PREVENTIVO,
                 OrdenTrabajo.equipo_id.in_(equipo_ids),
             )
             .group_by(OrdenTrabajo.equipo_id)

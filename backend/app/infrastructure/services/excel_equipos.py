@@ -117,3 +117,31 @@ def generar_plantilla() -> bytes:
     salida = BytesIO()
     wb.save(salida)
     return salida.getvalue()
+
+
+def generar_exportacion(
+    encabezados: list[str],
+    filas: list[list[str]],
+    titulo: str = "Equipos",
+) -> bytes:
+    """Genera un Excel genérico a partir de encabezados y filas ya armados.
+
+    El cálculo de qué filas exportar (p. ej. el filtro del cronograma) se hace
+    en el cliente; aquí solo se vuelca a una hoja con encabezados en negrita y
+    anchos de columna automáticos.
+    """
+    wb = Workbook()
+    ws = wb.active
+    # El título de hoja de Excel admite máximo 31 caracteres y no ciertos signos.
+    ws.title = (titulo or "Equipos")[:31]
+    ws.append(encabezados)
+    for celda in ws[1]:
+        celda.font = Font(bold=True)
+    for fila in filas:
+        ws.append(fila)
+    for columna in ws.columns:
+        ancho = max((len(str(c.value)) if c.value is not None else 0) for c in columna)
+        ws.column_dimensions[columna[0].column_letter].width = min(ancho + 2, 45)
+    salida = BytesIO()
+    wb.save(salida)
+    return salida.getvalue()

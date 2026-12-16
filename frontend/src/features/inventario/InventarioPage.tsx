@@ -6,16 +6,15 @@ import {
   CLASES_USO,
   type Equipo,
   ESTADOS,
-  etiquetaPropiedad,
   FUENTES_ALIMENTACION,
   MANUALES_OPCIONES,
   MODOS_ADQUISICION,
   PLANOS_OPCIONES,
   PROPIEDADES,
   RIESGOS,
-  semaforoVencimiento,
   TECNOLOGIAS,
 } from '../../entities/equipo'
+import type { Fabricante } from '../../entities/fabricante'
 import type { Representante } from '../../entities/representante'
 import type { Sede } from '../../entities/sede'
 import type { Servicio } from '../../entities/servicio'
@@ -28,18 +27,25 @@ import {
   crearEquipo,
   verificarSerial,
   verificarNumeroActivo,
+  type CategoriaPlantillaTexto,
+  crearPlantillaTexto,
   type DatosEquipo,
   descargarPlantilla,
   eliminarEquipo,
   eliminarFotoEquipo,
+  eliminarPlantillaTexto,
+  exportarEquiposExcel,
   type FiltroEquipos,
   importarEquipos,
   listarEquipos,
+  listarPlantillasTexto,
   obtenerFotoUrl,
+  type PlantillaTexto,
   type ResultadoImportacion,
   subirFotoEquipo,
 } from './equiposApi'
 import { listarRepresentantes } from './representantesApi'
+import { listarFabricantes } from './fabricantesApi'
 import { listarSedes } from './sedesApi'
 import { listarServicios } from './serviciosApi'
 
@@ -60,6 +66,7 @@ export function InventarioPage() {
   const [sedes, setSedes] = useState<Sede[]>([])
   const [servicios, setServicios] = useState<Servicio[]>([])
   const [representantes, setRepresentantes] = useState<Representante[]>([])
+  const [fabricantes, setFabricantes] = useState<Fabricante[]>([])
   const [filtros, setFiltros] = useState<FiltroEquipos>({})
   const [texto, setTexto] = useState('')
   const [cargando, setCargando] = useState(true)
@@ -75,16 +82,18 @@ export function InventarioPage() {
   useEffect(() => {
     ;(async () => {
       try {
-        const [eq, sd, sv, rp] = await Promise.all([
+        const [eq, sd, sv, rp, fb] = await Promise.all([
           listarEquipos(),
           listarSedes(),
           listarServicios(),
           listarRepresentantes(),
+          listarFabricantes(),
         ])
         setEquipos(eq)
         setSedes(sd)
         setServicios(sv)
         setRepresentantes(rp)
+        setFabricantes(fb)
       } catch (err) {
         setError(detalleError(err, 'No se pudo cargar el inventario.'))
       } finally {
@@ -106,6 +115,21 @@ export function InventarioPage() {
     aplicar({ texto: texto.trim() || undefined })
   }
 
+  // Exporta a Excel exactamente lo que está cargado (ya respeta los filtros activos:
+  // texto, sede, servicio, estado y propiedad). Sin filtros → todo el inventario.
+  function descargarInventario() {
+    if (equipos.length === 0) return
+    const encabezados = COLUMNAS_FICHA.map(([h]) => h)
+    const filas = equipos.map((e) => COLUMNAS_FICHA.map(([, extraer]) => extraer(e)))
+    const fecha = new Date().toISOString().slice(0, 10)
+    exportarEquiposExcel({
+      encabezados,
+      filas,
+      titulo: 'Inventario',
+      nombre_archivo: `inventario_${fecha}.xlsx`,
+    }).catch((err) => setError(detalleError(err, 'No se pudo descargar el inventario.')))
+  }
+
   async function borrar(eq: Equipo) {
     if (!window.confirm(`¿Eliminar el equipo "${eq.nombre}" (${eq.codigo_interno})?`))
       return
@@ -124,11 +148,20 @@ export function InventarioPage() {
 
   const columnas: Columna<Equipo>[] = [
     {
-      id: 'codigo_interno',
-      header: 'Cod',
-      accessorFn: (e) => e.codigo_interno,
-      size: 90,
-      meta: { align: 'center', mono: true },
+      id: 'codigo_activo',
+      header: 'Código / Activo',
+      accessorFn: (e) => `${e.codigo_interno} ${e.numero_activo ?? ''}`,
+      size: 130,
+      meta: { mono: true },
+      cell: ({ row }) => {
+        const e = row.original
+        return (
+          <div style={{ lineHeight: 1.2 }}>
+            <div style={{ fontWeight: 600 }}>{e.codigo_interno}</div>
+            <div className="muted small">{e.numero_activo || '—'}</div>
+          </div>
+        )
+      },
     },
     {
       id: 'nombre',
@@ -152,32 +185,30 @@ export function InventarioPage() {
       meta: { truncate: true },
     },
     {
-      id: 'serial',
-      header: 'Serial',
+      id: 'serie',
+      header: 'Serie',
       accessorFn: (e) => e.serial_fabricante,
       size: 150,
       meta: { mono: true, truncate: true },
     },
     {
-      id: 'numero_activo',
-      header: 'N° activo',
-      accessorFn: (e) => e.numero_activo || '—',
-      size: 110,
-      meta: { align: 'center', mono: true },
-    },
-    {
-      id: 'clase_biomedica',
-      header: 'Clase biomédica',
-      accessorFn: (e) => e.clase_biomedica || '—',
-      size: 160,
+      id: 'ubicacion',
+      header: 'Ubicación',
+      accessorFn: (e) => e.servicio_nombre || e.piso || '—',
+      size: 170,
       meta: { truncate: true },
-    },
-    {
-      id: 'riesgo',
-      header: 'Riesgo',
-      accessorFn: (e) => e.clasificacion_riesgo || '—',
-      size: 80,
-      meta: { align: 'center' },
+      cell: ({ row }) => {
+        const e = row.original
+        const servicio = e.servicio_nombre || ''
+        const piso = e.piso ? `Piso ${e.piso}` : ''
+        if (!servicio && !piso) return '—'
+        return (
+          <div style={{ lineHeight: 1.2 }}>
+            <div>{servicio || '—'}</div>
+            {piso && <div className="muted small">{piso}</div>}
+          </div>
+        )
+      },
     },
     {
       id: 'invima',
@@ -187,33 +218,9 @@ export function InventarioPage() {
       meta: { mono: true, truncate: true },
     },
     {
-      id: 'venc_invima',
-      header: 'Venc. INVIMA',
-      accessorFn: (e) => e.fecha_vencimiento_invima || '—',
-      size: 120,
-      meta: { align: 'center', mono: true },
-      cell: ({ row }) => {
-        const fecha = row.original.fecha_vencimiento_invima
-        if (!fecha) return '—'
-        const s = semaforoVencimiento(fecha)
-        if (!s) return fecha
-        const titulo =
-          s.dias < 0
-            ? `Vencido hace ${Math.abs(s.dias)} día(s)`
-            : s.dias === 0
-              ? 'Vence hoy'
-              : `Vence en ${s.dias} día(s)`
-        return (
-          <span className={`invima-venc invima-${s.estado}`} title={titulo}>
-            {fecha}
-          </span>
-        )
-      },
-    },
-    {
-      id: 'propiedad',
-      header: 'Propiedad',
-      accessorFn: (e) => etiquetaPropiedad(e.propiedad),
+      id: 'riesgo',
+      header: 'Clasificación',
+      accessorFn: (e) => e.clasificacion_riesgo || '—',
       size: 110,
       meta: { align: 'center' },
     },
@@ -256,18 +263,28 @@ export function InventarioPage() {
       <div className="card">
         <div className="detail-head">
           <h2>Inventario de equipos biomédicos</h2>
-          {puedeCrear && (
-            <div className="acciones-head">
-              <button className="btn-ghost" onClick={() => setImportar(true)}>
-                Importar Excel
-              </button>
-              {sedes.length > 0 && (
-                <button className="btn-primary" onClick={() => setEditando('nuevo')}>
-                  + Registrar equipo
+          <div className="acciones-head">
+            <button
+              className="btn-ghost"
+              onClick={descargarInventario}
+              disabled={equipos.length === 0}
+              title="Descargar a Excel el inventario según los filtros aplicados"
+            >
+              ⬇ Descargar Excel
+            </button>
+            {puedeCrear && (
+              <>
+                <button className="btn-ghost" onClick={() => setImportar(true)}>
+                  Importar Excel
                 </button>
-              )}
-            </div>
-          )}
+                {sedes.length > 0 && (
+                  <button className="btn-primary" onClick={() => setEditando('nuevo')}>
+                    + Registrar equipo
+                  </button>
+                )}
+              </>
+            )}
+          </div>
         </div>
 
         <form className="filtros" onSubmit={buscarTexto}>
@@ -280,7 +297,10 @@ export function InventarioPage() {
           <select
             value={filtros.sede_id ?? ''}
             onChange={(e) =>
-              aplicar({ sede_id: e.target.value ? Number(e.target.value) : undefined })
+              aplicar({
+                sede_id: e.target.value ? Number(e.target.value) : undefined,
+                servicio_id: undefined,
+              })
             }
           >
             <option value="">Todas las sedes</option>
@@ -291,6 +311,21 @@ export function InventarioPage() {
             ))}
           </select>
           <select
+            value={filtros.servicio_id ?? ''}
+            onChange={(e) =>
+              aplicar({ servicio_id: e.target.value ? Number(e.target.value) : undefined })
+            }
+          >
+            <option value="">Todos los servicios</option>
+            {servicios
+              .filter((s) => (filtros.sede_id ? s.sede_id === filtros.sede_id : true))
+              .map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.nombre}
+                </option>
+              ))}
+          </select>
+          <select
             value={filtros.estado ?? ''}
             onChange={(e) => aplicar({ estado: (e.target.value || undefined) as never })}
           >
@@ -298,19 +333,6 @@ export function InventarioPage() {
             {ESTADOS.map((s) => (
               <option key={s.value} value={s.value}>
                 {s.label}
-              </option>
-            ))}
-          </select>
-          <select
-            value={filtros.clasificacion_riesgo ?? ''}
-            onChange={(e) =>
-              aplicar({ clasificacion_riesgo: (e.target.value || undefined) as never })
-            }
-          >
-            <option value="">Todo riesgo</option>
-            {RIESGOS.map((r) => (
-              <option key={r.value} value={r.value}>
-                {r.label}
               </option>
             ))}
           </select>
@@ -355,6 +377,7 @@ export function InventarioPage() {
               sedes={sedes}
               servicios={servicios}
               representantes={representantes}
+              fabricantes={fabricantes}
               onGuardar={(datos) =>
                 editando === 'nuevo'
                   ? crearEquipo(datos)
@@ -546,6 +569,7 @@ function estadoInicial(inicial?: Equipo): DatosEquipo {
     registro_invima: inicial?.registro_invima ?? null,
     fecha_vencimiento_invima: inicial?.fecha_vencimiento_invima ?? null,
     periodicidad_mantenimiento: inicial?.periodicidad_mantenimiento ?? null,
+    periodicidad_calibracion: inicial?.periodicidad_calibracion ?? null,
     fecha_ultimo_mantenimiento: inicial?.fecha_ultimo_mantenimiento ?? null,
     calibracion_si: inicial?.calibracion_si ?? false,
     calibracion_no: inicial?.calibracion_no ?? false,
@@ -555,6 +579,52 @@ function estadoInicial(inicial?: Equipo): DatosEquipo {
     descripcion_funcional: inicial?.descripcion_funcional ?? null,
   }
 }
+
+// --- Exportación completa (ficha) del inventario ---
+const sv = (v: unknown): string => (v == null ? '' : String(v))
+const etiqEstado = (v: string | null) => ESTADOS.find((x) => x.value === v)?.label ?? sv(v)
+const etiqPropiedad = (v: string | null) => PROPIEDADES.find((x) => x.value === v)?.label ?? sv(v)
+
+// [encabezado, cómo extraer el valor del equipo]. Un solo lugar define el orden.
+const COLUMNAS_FICHA: [string, (e: Equipo) => string][] = [
+  ['Código interno', (e) => sv(e.codigo_interno)],
+  ['N° activo (placa)', (e) => sv(e.numero_activo)],
+  ['Nombre', (e) => sv(e.nombre)],
+  ['Serial', (e) => sv(e.serial_fabricante)],
+  ['Marca', (e) => sv(e.marca)],
+  ['Modelo', (e) => sv(e.modelo)],
+  ['Estado', (e) => etiqEstado(e.estado)],
+  ['Sede', (e) => sv(e.sede_nombre)],
+  ['Servicio', (e) => sv(e.servicio_nombre)],
+  ['Piso / ubicación', (e) => sv(e.piso)],
+  ['Clase biomédica', (e) => sv(e.clase_biomedica)],
+  ['Clase de uso', (e) => sv(e.clase_uso)],
+  ['Clasificación por riesgo', (e) => sv(e.clasificacion_riesgo)],
+  ['Tecnología predominante', (e) => sv(e.tecnologia_predominante)],
+  ['Fabricante', (e) => sv(e.fabricante)],
+  ['Año de fabricación', (e) => sv(e.anio_fabricacion)],
+  ['País fabricante', (e) => sv(e.pais_fabricante)],
+  ['Representante', (e) => sv(e.representante)],
+  ['Propiedad', (e) => etiqPropiedad(e.propiedad)],
+  ['Modo de adquisición', (e) => sv(e.modo_adquisicion)],
+  ['Proveedor', (e) => sv(e.proveedor_nombre)],
+  ['Fecha de adquisición', (e) => sv(e.fecha_adquisicion)],
+  ['Orden de compra', (e) => sv(e.orden_compra)],
+  ['Registro INVIMA', (e) => sv(e.registro_invima)],
+  ['Vencimiento INVIMA', (e) => sv(e.fecha_vencimiento_invima)],
+  ['Inicio garantía', (e) => sv(e.fecha_inicial_garantia)],
+  ['Fin garantía', (e) => sv(e.fecha_final_garantia)],
+  ['Fecha de instalación', (e) => sv(e.fecha_instalacion)],
+  ['Fecha de funcionamiento', (e) => sv(e.fecha_funcionamiento)],
+  ['Periodicidad mantenimiento', (e) => sv(e.periodicidad_mantenimiento)],
+  ['Periodicidad calibración', (e) => sv(e.periodicidad_calibracion)],
+  ['Último mantenimiento', (e) => sv(e.ultimo_mantenimiento_efectivo)],
+  ['Requiere calibración', (e) => (e.calibracion_si ? 'Sí' : e.calibracion_no ? 'No' : '')],
+  ['Movilidad', (e) => (e.equipo_movil ? 'Móvil' : e.equipo_fijo ? 'Fijo' : '')],
+  ['Accesorios', (e) => sv(e.accesorios)],
+  ['Descripción funcional', (e) => sv(e.descripcion_funcional)],
+  ['Recomendaciones del fabricante', (e) => (e.recomendaciones_fabricante ?? []).join(' | ')],
+]
 
 // Campos de texto simple por sección (clave -> etiqueta).
 const CAMPOS_FABRICANTE: [keyof DatosEquipo, string][] = [
@@ -587,11 +657,124 @@ const CAMPOS_TECNICOS: [keyof DatosEquipo, string][] = [
   ['capacidad', 'Capacidad'],
 ]
 
+/** Barra reutilizable para cargar/guardar plantillas de texto en un campo del equipo. */
+function SelectorPlantillaTexto({
+  categoria,
+  contenido,
+  onCargar,
+}: {
+  categoria: CategoriaPlantillaTexto
+  contenido: string
+  onCargar: (contenido: string) => void
+}) {
+  const { puede } = useAuth()
+  const puedeGuardar = puede('inventario:crear')
+  const puedeBorrar = puede('inventario:editar')
+  const [plantillas, setPlantillas] = useState<PlantillaTexto[]>([])
+  const [sel, setSel] = useState('')
+  const [msg, setMsg] = useState<string | null>(null)
+
+  useEffect(() => {
+    listarPlantillasTexto(categoria)
+      .then(setPlantillas)
+      .catch(() => {
+        /* sin plantillas o sin permiso */
+      })
+  }, [categoria])
+
+  function aviso(texto: string, ms = 3000) {
+    setMsg(texto)
+    setTimeout(() => setMsg(null), ms)
+  }
+
+  function cargar() {
+    const p = plantillas.find((x) => x.id === Number(sel))
+    if (!p) return
+    onCargar(p.contenido)
+    aviso(`Plantilla "${p.nombre}" cargada.`)
+  }
+
+  async function guardar() {
+    if (!contenido.trim()) {
+      aviso('Escribe contenido antes de guardar la plantilla.')
+      return
+    }
+    const nombre = window.prompt('Nombre de la plantilla:')
+    if (!nombre || !nombre.trim()) return
+    try {
+      const nueva = await crearPlantillaTexto(categoria, nombre.trim(), contenido)
+      setPlantillas((prev) =>
+        [...prev, nueva].sort((a, b) => a.nombre.localeCompare(b.nombre)),
+      )
+      setSel(String(nueva.id))
+      aviso(`Plantilla "${nueva.nombre}" guardada.`)
+    } catch (err: any) {
+      aviso(err?.response?.data?.detail || 'No se pudo guardar la plantilla.', 4000)
+    }
+  }
+
+  async function borrar() {
+    const p = plantillas.find((x) => x.id === Number(sel))
+    if (!p) return
+    if (!window.confirm(`¿Eliminar la plantilla "${p.nombre}"?`)) return
+    try {
+      await eliminarPlantillaTexto(p.id)
+      setPlantillas((prev) => prev.filter((x) => x.id !== p.id))
+      setSel('')
+      aviso('Plantilla eliminada.')
+    } catch {
+      aviso('No se pudo eliminar la plantilla.', 4000)
+    }
+  }
+
+  return (
+    <div
+      style={{
+        display: 'flex',
+        gap: 6,
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        marginBottom: 6,
+      }}
+    >
+      <select
+        value={sel}
+        onChange={(e) => setSel(e.target.value)}
+        style={{ flex: 1, minWidth: 160 }}
+      >
+        <option value="">
+          {plantillas.length ? 'Plantilla guardada…' : 'Sin plantillas guardadas'}
+        </option>
+        {plantillas.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.nombre}
+          </option>
+        ))}
+      </select>
+      <button type="button" className="btn btn-ghost" onClick={cargar} disabled={!sel}>
+        Cargar
+      </button>
+      {puedeGuardar && (
+        <button type="button" className="btn btn-ghost" onClick={guardar}>
+          Guardar como plantilla
+        </button>
+      )}
+      {puedeBorrar && sel && (
+        <button type="button" className="btn btn-ghost" onClick={borrar} title="Eliminar plantilla">
+          🗑
+        </button>
+      )}
+      {msg && <span className="muted small">{msg}</span>}
+    </div>
+  )
+}
+
 function EquipoForm({
   inicial,
   sedes,
   servicios,
   representantes,
+  fabricantes,
   onGuardar,
   onFinalizado,
   onError,
@@ -601,6 +784,7 @@ function EquipoForm({
   sedes: Sede[]
   servicios: Servicio[]
   representantes: Representante[]
+  fabricantes: Fabricante[]
   onGuardar: (datos: DatosEquipo) => Promise<Equipo>
   onFinalizado: (mensaje: string) => Promise<void> | void
   onError: (msg: string) => void
@@ -935,6 +1119,34 @@ function EquipoForm({
 
       <h4 className="grupo-tit">Fabricante</h4>
       <div className="form-grid">
+        <label className="field">
+          <span>Elegir fabricante</span>
+          <select
+            value=""
+            onChange={(e) => {
+              const fab = fabricantes.find((x) => x.id === Number(e.target.value))
+              if (!fab) return
+              // Autocompleta los campos (siguen siendo editables).
+              setF((prev) => ({
+                ...prev,
+                fabricante: fab.nombre,
+                anio_fabricacion: fab.anio_fabricacion,
+                pais_fabricante: fab.pais,
+                ciudad_fabricante: fab.ciudad,
+                direccion_fabricante: fab.direccion,
+                telefono_fabricante: fab.telefono,
+                correo_fabricante: fab.correo,
+              }))
+            }}
+          >
+            <option value="">— Seleccionar para autocompletar —</option>
+            {fabricantes.map((fab) => (
+              <option key={fab.id} value={fab.id}>
+                {fab.nombre}
+              </option>
+            ))}
+          </select>
+        </label>
         {campoTexto('fabricante', 'Fabricante')}
         <label className="field">
           <span>Año de fabricación</span>
@@ -1017,6 +1229,11 @@ function EquipoForm({
       </div>
       <label className="field">
         <span>Recomendaciones del fabricante (una por línea)</span>
+        <SelectorPlantillaTexto
+          categoria="recomendaciones"
+          contenido={f.recomendaciones_fabricante.join('\n')}
+          onCargar={(texto) => set('recomendaciones_fabricante', texto.split('\n'))}
+        />
         <textarea
           rows={3}
           value={f.recomendaciones_fabricante.join('\n')}
@@ -1133,12 +1350,15 @@ function EquipoForm({
             onChange={(e) => set('periodicidad_mantenimiento', e.target.value || null)}
           >
             <option value="">Selecciona…</option>
-            <option value="semestral">Semestral</option>
+            <option value="mensual">Mensual</option>
+            <option value="bimensual">Bimensual</option>
             <option value="trimestral">Trimestral</option>
+            <option value="cuatrimestral">Cuatrimestral</option>
+            <option value="semestral">Semestral</option>
             <option value="anual">Anual</option>
             <option value="no_aplica">No aplica</option>
             {f.periodicidad_mantenimiento &&
-              !['semestral', 'trimestral', 'anual', 'no_aplica'].includes(
+              !['mensual', 'bimensual', 'trimestral', 'cuatrimestral', 'semestral', 'anual', 'no_aplica'].includes(
                 f.periodicidad_mantenimiento,
               ) && (
                 <option value={f.periodicidad_mantenimiento}>
@@ -1159,13 +1379,44 @@ function EquipoForm({
             completada.
           </span>
         </label>
+        <label className="field">
+          <span>Periodicidad de calibración</span>
+          <select
+            value={f.periodicidad_calibracion ?? ''}
+            onChange={(e) => set('periodicidad_calibracion', e.target.value || null)}
+          >
+            <option value="">Selecciona…</option>
+            <option value="mensual">Mensual</option>
+            <option value="bimensual">Bimensual</option>
+            <option value="trimestral">Trimestral</option>
+            <option value="cuatrimestral">Cuatrimestral</option>
+            <option value="semestral">Semestral</option>
+            <option value="anual">Anual</option>
+            <option value="no_aplica">No aplica</option>
+            {f.periodicidad_calibracion &&
+              !['mensual', 'bimensual', 'trimestral', 'cuatrimestral', 'semestral', 'anual', 'no_aplica'].includes(
+                f.periodicidad_calibracion,
+              ) && (
+                <option value={f.periodicidad_calibracion}>
+                  {f.periodicidad_calibracion} (valor anterior)
+                </option>
+              )}
+          </select>
+          <span className="muted small">
+            Solo equipos que requieren calibración. La próxima se calcula desde la última
+            OT de calibración completada.
+          </span>
+        </label>
       </div>
       <div className="form-grid">
         <label className="field-check">
           <input
             type="checkbox"
             checked={f.calibracion_si}
-            onChange={(e) => set('calibracion_si', e.target.checked)}
+            onChange={(e) => {
+              set('calibracion_si', e.target.checked)
+              if (e.target.checked) set('calibracion_no', false)
+            }}
           />
           <span>Calibración SÍ</span>
         </label>
@@ -1173,7 +1424,10 @@ function EquipoForm({
           <input
             type="checkbox"
             checked={f.calibracion_no}
-            onChange={(e) => set('calibracion_no', e.target.checked)}
+            onChange={(e) => {
+              set('calibracion_no', e.target.checked)
+              if (e.target.checked) set('calibracion_si', false)
+            }}
           />
           <span>Calibración NO</span>
         </label>
@@ -1181,7 +1435,10 @@ function EquipoForm({
           <input
             type="checkbox"
             checked={f.equipo_movil}
-            onChange={(e) => set('equipo_movil', e.target.checked)}
+            onChange={(e) => {
+              set('equipo_movil', e.target.checked)
+              if (e.target.checked) set('equipo_fijo', false)
+            }}
           />
           <span>Equipo móvil</span>
         </label>
@@ -1189,7 +1446,10 @@ function EquipoForm({
           <input
             type="checkbox"
             checked={f.equipo_fijo}
-            onChange={(e) => set('equipo_fijo', e.target.checked)}
+            onChange={(e) => {
+              set('equipo_fijo', e.target.checked)
+              if (e.target.checked) set('equipo_movil', false)
+            }}
           />
           <span>Equipo fijo</span>
         </label>
@@ -1204,6 +1464,11 @@ function EquipoForm({
       </label>
       <label className="field">
         <span>Descripción funcional</span>
+        <SelectorPlantillaTexto
+          categoria="descripcion_funcional"
+          contenido={txt(f.descripcion_funcional)}
+          onCargar={(texto) => set('descripcion_funcional', texto || null)}
+        />
         <textarea
           rows={2}
           value={txt(f.descripcion_funcional)}

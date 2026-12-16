@@ -186,7 +186,7 @@ h1 {
 }
 .dash-alertas {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 14px;
 }
 /* Evita que los gráficos de Recharts ensanchen su columna: las celdas 1fr
@@ -200,6 +200,26 @@ h1 {
   .dash-alertas {
     grid-template-columns: 1fr;
   }
+}
+/* Tarjeta de alerta clickeable (abre el modal con la lista completa). */
+.dash-alerta-click {
+  cursor: pointer;
+  transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+.dash-alerta-click:hover {
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.1);
+  transform: translateY(-1px);
+}
+.dash-alerta-click:focus-visible {
+  outline: 2px solid var(--azul, #1e6fb8);
+  outline-offset: 2px;
+}
+/* Encabezados fijos mientras la lista del modal hace scroll. */
+.dash-modal-scroll thead th {
+  position: sticky;
+  top: 0;
+  background: var(--panel, #fff);
+  z-index: 1;
 }
 
 .dash-tit {
@@ -305,6 +325,116 @@ h1 {
   flex-wrap: wrap;
   margin: 10px 0;
 }
+.em-mes {
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  padding: 2px 8px;
+}
+/* Cronograma anual */
+.cron-leyenda {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: var(--texto);
+}
+.cron-badge {
+  display: inline-block;
+  min-width: 15px;
+  text-align: center;
+  padding: 1px 2px;
+  border-radius: 3px;
+  font-size: 0.78rem;
+  line-height: 1.25;
+  font-weight: 700;
+  color: #fff;
+  margin: 0 0.5px;
+}
+.cron-p {
+  background: #1e5a96;
+}
+.cron-c {
+  background: #e08600;
+}
+/* La tabla ocupa todo el ancho disponible y NUNCA se desborda (sin scroll horizontal) */
+.cron-tabla {
+  font-size: 0.72rem;
+  width: 100%;
+  table-layout: fixed;
+}
+.cron-tabla th,
+.cron-tabla td {
+  padding: 3px 3px;
+  border: 1px solid var(--borde);
+}
+.cron-tabla thead th {
+  font-size: 0.6rem;
+}
+/* Columnas de datos: una sola línea con elipsis para que no crezcan las filas */
+.cron-info {
+  width: 64px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 0.62rem;
+}
+.cron-tabla thead .cron-info {
+  color: inherit;
+}
+/* Columnas de meses (3 letras) */
+.cron-mes-th {
+  width: 48px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.cron-mes-td {
+  width: 48px;
+  text-align: center;
+  white-space: nowrap;
+}
+.cron-col-eq {
+  position: sticky;
+  left: 0;
+  background: #fff;
+  z-index: 1;
+  width: 92px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.66rem;
+}
+.cron-tabla thead .cron-col-eq {
+  background: var(--fondo);
+  z-index: 3;
+}
+/* Encabezado fijo al hacer scroll vertical (muestra ~25 filas) */
+.cron-scroll thead th {
+  position: sticky;
+  top: 0;
+  background: var(--fondo);
+  z-index: 2;
+}
+.cron-scroll thead .cron-col-eq {
+  top: 0;
+  z-index: 3;
+}
+.cron-mes-th {
+  cursor: pointer;
+  user-select: none;
+}
+.cron-mes-th:hover {
+  background: #eaf3fb;
+}
+.cron-mes-th.activo {
+  background: #1e5a96;
+  color: #fff;
+}
+.em-mes.activo {
+  border-color: var(--azul);
+  box-shadow: 0 0 0 1px var(--azul) inset;
+}
 .em-enproceso {
   display: inline-flex;
   align-items: center;
@@ -361,7 +491,7 @@ h1 {
 .docs-tabla-container {
   border: 1px solid var(--borde);
   border-radius: 8px;
-  overflow: hidden;
+  overflow-x: auto;
 }
 .docs-tabla {
   width: 100%;

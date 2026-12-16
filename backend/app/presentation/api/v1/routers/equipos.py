@@ -19,19 +19,28 @@ from app.application.use_cases.inventario.importar_equipos import ImportarEquipo
 from app.domain.enums.clasificacion_riesgo import ClasificacionRiesgo
 from app.domain.enums.estado_equipo import EstadoEquipo
 from app.domain.enums.propiedad import Propiedad
-from app.infrastructure.services.excel_equipos import generar_plantilla, parse_equipos
+from app.infrastructure.services.excel_equipos import (
+    generar_exportacion,
+    generar_plantilla,
+    parse_equipos,
+)
 from app.presentation.api.deps import (
+    DbSession,
     EquipoRepo,
     ProveedorRepo,
     SedeRepo,
     ServicioRepo,
     require_permiso,
 )
+from app.infrastructure.models.plantilla_texto import PlantillaTexto
 from app.presentation.schemas.equipos import (
     EquipoCreate,
     EquipoRead,
     EquipoUpdate,
+    ExportarEquiposRequest,
     ImportacionResultado,
+    PlantillaTextoCreate,
+    PlantillaTextoRead,
 )
 from app.presentation.schemas.documento_equipo import (
     DocumentoEquipoRead,
@@ -91,6 +100,92 @@ def descargar_plantilla() -> Response:
             "Content-Disposition": "attachment; filename=plantilla_equipos.xlsx"
         },
     )
+
+
+@router.post(
+    "/exportar",
+    summary="Exportar a Excel una lista de equipos ya filtrada en el cliente",
+    dependencies=[Depends(require_permiso("inventario:ver"))],
+)
+def exportar_equipos(payload: ExportarEquiposRequest) -> Response:
+    nombre = payload.nombre_archivo.strip() or "equipos.xlsx"
+    if not nombre.lower().endswith(".xlsx"):
+        nombre += ".xlsx"
+    return Response(
+        content=generar_exportacion(payload.encabezados, payload.filas, payload.titulo),
+        media_type=_EXCEL_MEDIA,
+        headers={"Content-Disposition": f'attachment; filename="{nombre}"'},
+    )
+
+
+# ==================== PLANTILLAS DE TEXTO (recomendaciones / descripción) ====================
+
+
+@router.get(
+    "/plantillas-texto",
+    response_model=list[PlantillaTextoRead],
+    summary="Listar plantillas de texto guardadas de una categoría",
+    dependencies=[Depends(require_permiso("inventario:ver"))],
+)
+def listar_plantillas_texto(
+    db: DbSession,
+    categoria: Annotated[str, Query(description="recomendaciones | descripcion_funcional")],
+) -> list[PlantillaTexto]:
+    from sqlalchemy import select
+
+    return list(
+        db.scalars(
+            select(PlantillaTexto)
+            .where(PlantillaTexto.categoria == categoria)
+            .order_by(PlantillaTexto.nombre)
+        ).all()
+    )
+
+
+@router.post(
+    "/plantillas-texto",
+    response_model=PlantillaTextoRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Guardar un texto como plantilla reutilizable",
+    dependencies=[Depends(require_permiso("inventario:crear"))],
+)
+def crear_plantilla_texto(datos: PlantillaTextoCreate, db: DbSession) -> PlantillaTexto:
+    from sqlalchemy import select
+
+    nombre = datos.nombre.strip()
+    existe = db.scalar(
+        select(PlantillaTexto).where(
+            PlantillaTexto.categoria == datos.categoria,
+            PlantillaTexto.nombre == nombre,
+        )
+    )
+    if existe is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Ya existe una plantilla con el nombre '{nombre}'.",
+        )
+    plantilla = PlantillaTexto(
+        categoria=datos.categoria,
+        nombre=nombre,
+        contenido=datos.contenido,
+    )
+    db.add(plantilla)
+    db.commit()
+    db.refresh(plantilla)
+    return plantilla
+
+
+@router.delete(
+    "/plantillas-texto/{plantilla_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Eliminar una plantilla de texto",
+    dependencies=[Depends(require_permiso("inventario:editar"))],
+)
+def eliminar_plantilla_texto(plantilla_id: int, db: DbSession) -> None:
+    plantilla = db.get(PlantillaTexto, plantilla_id)
+    if plantilla is not None:
+        db.delete(plantilla)
+        db.commit()
 
 
 @router.get(

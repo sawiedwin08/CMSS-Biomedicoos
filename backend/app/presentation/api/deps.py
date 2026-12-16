@@ -18,6 +18,7 @@ from app.domain.repositories.activo_repository import ActivoRepository
 from app.domain.repositories.equipo_repository import EquipoRepository
 from app.domain.repositories.modulo_repository import ModuloRepository
 from app.domain.repositories.permiso_repository import PermisoRepository
+from app.domain.repositories.fabricante_repository import FabricanteRepository
 from app.domain.repositories.proveedor_repository import ProveedorRepository
 from app.domain.repositories.representante_repository import RepresentanteRepository
 from app.domain.repositories.rol_repository import RolRepository
@@ -66,6 +67,9 @@ from app.infrastructure.repositories.notificacion_repository_sqlalchemy import (
 )
 from app.infrastructure.repositories.representante_repository_sqlalchemy import (
     RepresentanteRepositorySQLAlchemy,
+)
+from app.infrastructure.repositories.fabricante_repository_sqlalchemy import (
+    FabricanteRepositorySQLAlchemy,
 )
 from app.infrastructure.repositories.rol_repository_sqlalchemy import (
     RolRepositorySQLAlchemy,
@@ -125,6 +129,10 @@ def get_proveedor_repository(db: DbSession) -> ProveedorRepository:
 
 def get_representante_repository(db: DbSession) -> RepresentanteRepository:
     return RepresentanteRepositorySQLAlchemy(db)
+
+
+def get_fabricante_repository(db: DbSession) -> FabricanteRepository:
+    return FabricanteRepositorySQLAlchemy(db)
 
 
 def get_notificacion_repository(db: DbSession) -> NotificacionRepositorySQLAlchemy:
@@ -204,6 +212,9 @@ ServicioRepo = Annotated[ServicioRepository, Depends(get_servicio_repository)]
 ProveedorRepo = Annotated[ProveedorRepository, Depends(get_proveedor_repository)]
 RepresentanteRepo = Annotated[
     RepresentanteRepository, Depends(get_representante_repository)
+]
+FabricanteRepo = Annotated[
+    FabricanteRepository, Depends(get_fabricante_repository)
 ]
 NotificacionRepo = Annotated[
     NotificacionRepositorySQLAlchemy, Depends(get_notificacion_repository)

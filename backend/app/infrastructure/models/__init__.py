@@ -21,12 +21,14 @@ from app.infrastructure.models.movimiento_equipo import MovimientoEquipo
 from app.infrastructure.models.orden_trabajo import OrdenTrabajo
 from app.infrastructure.models.permiso import PermisoModel
 from app.infrastructure.models.plantilla_rutina import PlantillaRutina
+from app.infrastructure.models.plantilla_texto import PlantillaTexto
 from app.infrastructure.models.ticket import Ticket
 from app.infrastructure.models.ticket_adjunto import TicketAdjunto
 from app.infrastructure.models.ticket_estado_historial import TicketEstadoHistorial
 from app.infrastructure.models.ticket_comentario import TicketComentario
 from app.infrastructure.models.proveedor import Proveedor
 from app.infrastructure.models.representante import Representante
+from app.infrastructure.models.fabricante import Fabricante
 from app.infrastructure.models.rol import RolModel
 from app.infrastructure.models.sede import Sede
 from app.infrastructure.models.servicio import Servicio
@@ -51,12 +53,14 @@ __all__ = [
     "OrdenTrabajo",
     "PermisoModel",
     "PlantillaRutina",
+    "PlantillaTexto",
     "Ticket",
     "TicketAdjunto",
     "TicketEstadoHistorial",
     "TicketComentario",
     "Proveedor",
     "Representante",
+    "Fabricante",
     "RolModel",
     "Sede",
     "Servicio",
