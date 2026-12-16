@@ -40,6 +40,7 @@ export function EquiposPage() {
   const [ver, setVer] = useState<Equipo | null>(null)
   const [fotoUrl, setFotoUrl] = useState<string | null>(null)
   const [hoja, setHoja] = useState<Equipo | null>(null)
+  const [docsRefresh, setDocsRefresh] = useState(0)
 
   async function cargar(f: FiltroEquipos = filtros) {
     setEquipos(await listarEquipos(f))
@@ -221,13 +222,19 @@ export function EquiposPage() {
         <ResumenModal
           equipo={ver}
           fotoUrl={fotoUrl}
+          refreshKey={docsRefresh}
           onGenerarHoja={() => setHoja(ver)}
           onCerrar={() => setVer(null)}
         />
       )}
 
       {hoja && (
-        <HojaVida equipo={hoja} fotoUrl={fotoUrl} onCerrar={() => setHoja(null)} />
+        <HojaVida
+          equipo={hoja}
+          fotoUrl={fotoUrl}
+          onGuardado={() => setDocsRefresh((n) => n + 1)}
+          onCerrar={() => setHoja(null)}
+        />
       )}
     </div>
   )
@@ -278,11 +285,13 @@ function DatoVencimiento({ k, fecha }: { k: string; fecha: string | null }) {
 function ResumenModal({
   equipo: e,
   fotoUrl,
+  refreshKey,
   onGenerarHoja,
   onCerrar,
 }: {
   equipo: Equipo
   fotoUrl: string | null
+  refreshKey?: number
   onGenerarHoja: () => void
   onCerrar: () => void
 }) {
@@ -315,7 +324,7 @@ function ResumenModal({
   useEffect(() => {
     recargarDocumentos()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [e.id])
+  }, [e.id, refreshKey])
 
   return (
     <div className="modal-overlay" onMouseDown={cerrarAlClicFuera(onCerrar)}>
@@ -523,7 +532,7 @@ function ResumenModal({
 
       {verMantenimiento && (
         <div className="modal-overlay" onMouseDown={cerrarAlClicFuera(() => setVerMantenimiento(false))}>
-          <div className="modal card modal-ancho" onClick={(e) => e.stopPropagation()}>
+          <div className="modal card modal-ancho" style={{ maxWidth: '1040px' }} onClick={(e) => e.stopPropagation()}>
             <div className="detail-head">
               <h3>
                 <FileText size={20} /> Mantenimiento

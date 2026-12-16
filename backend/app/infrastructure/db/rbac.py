@@ -22,6 +22,7 @@ CATALOGO: list[tuple[str, str, str]] = [
     ("mantenimiento", "crear", "Crear órdenes de trabajo"),
     ("mantenimiento", "editar", "Editar órdenes de trabajo"),
     ("mantenimiento", "eliminar", "Eliminar órdenes de trabajo"),
+    ("cronograma", "ver", "Ver el cronograma anual de mantenimiento y calibración"),
     ("kpis", "ver", "Ver tableros de indicadores"),
     ("kpis", "exportar", "Exportar reportes"),
     ("fichas", "ver", "Ver fichas técnicas y de manejo"),
@@ -159,7 +160,7 @@ def _permisos_por_defecto(rol: str, todos: list[str]) -> set[str]:
         }
         return {c for c in todos if c not in excluidos}
     if rol == "ingeniero_biomedico":
-        modulos = {"inventario", "hojas_vida", "mantenimiento", "fichas"}
+        modulos = {"inventario", "hojas_vida", "mantenimiento", "cronograma", "fichas"}
         base = {c for c in todos if c.split(":")[0] in modulos}
         return base | {"kpis:ver", "kpis:exportar", "capacitaciones:ver", "alertas:ver"}
     if rol == "tecnico":
@@ -168,6 +169,7 @@ def _permisos_por_defecto(rol: str, todos: list[str]) -> set[str]:
             "mantenimiento:ver",
             "mantenimiento:crear",
             "mantenimiento:editar",
+            "cronograma:ver",
             "hojas_vida:ver",
             "hojas_vida:crear",
             "fichas:ver",

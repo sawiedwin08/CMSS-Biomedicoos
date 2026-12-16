@@ -115,6 +115,7 @@ class Equipo(Base, TimestampMixin):
 
     # --- Mantenimiento / operación ---
     periodicidad_mantenimiento: Mapped[str | None] = mapped_column(String(100))
+    periodicidad_calibracion: Mapped[str | None] = mapped_column(String(100))
     # Fecha de último mantenimiento realizado (manual; si es NULL se deriva de las OT).
     fecha_ultimo_mantenimiento: Mapped[date | None] = mapped_column(Date)
     calibracion_si: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")

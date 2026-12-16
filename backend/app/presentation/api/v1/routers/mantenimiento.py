@@ -75,6 +75,7 @@ def crear_orden_trabajo(
         tipo=datos.tipo,
         descripcion=datos.descripcion,
         observaciones=datos.observaciones,
+        observaciones_generales=datos.observaciones_generales,
         tecnico_id=datos.tecnico_id,
         tecnico_nombre=datos.tecnico_nombre,
         fecha_programada=datos.fecha_programada,
@@ -110,6 +111,7 @@ def crear_ordenes_lote(
             tipo=datos.tipo,
             descripcion=datos.descripcion,
             observaciones=datos.observaciones,
+            observaciones_generales=datos.observaciones_generales,
             tecnico_id=datos.tecnico_id,
             tecnico_nombre=datos.tecnico_nombre,
             fecha_programada=datos.fecha_programada,
@@ -285,6 +287,8 @@ def actualizar_orden_trabajo(
         ot_actual.descripcion = datos.descripcion
     if datos.observaciones:
         ot_actual.observaciones = datos.observaciones
+    if datos.observaciones_generales is not None:
+        ot_actual.observaciones_generales = datos.observaciones_generales
     if datos.tecnico_id:
         ot_actual.tecnico_id = datos.tecnico_id
     if datos.fecha_programada:

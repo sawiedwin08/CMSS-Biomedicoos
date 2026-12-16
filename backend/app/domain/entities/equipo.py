@@ -86,6 +86,7 @@ class Equipo:
 
     # --- Mantenimiento / operación ---
     periodicidad_mantenimiento: str | None = None
+    periodicidad_calibracion: str | None = None
     fecha_ultimo_mantenimiento: date | None = None
     calibracion_si: bool = False
     calibracion_no: bool = False

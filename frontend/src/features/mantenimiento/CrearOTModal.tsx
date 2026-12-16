@@ -17,18 +17,20 @@ import {
 interface Props {
   /** Si viene con IDs, es creación en lote (equipos ya seleccionados). Si no, se busca uno. */
   equipoIds?: number[]
+  /** Tipo de mantenimiento sugerido al abrir (p. ej. 'calibracion' desde el filtro de vencimientos). */
+  tipoInicial?: TipoMantenimiento
   onClose: () => void
   onSuccess: () => void
 }
 
-export function CrearOTModal({ equipoIds, onClose, onSuccess }: Props) {
+export function CrearOTModal({ equipoIds, tipoInicial, onClose, onSuccess }: Props) {
   const esLote = Array.isArray(equipoIds) && equipoIds.length > 0
 
   const [equipos, setEquipos] = useState<Equipo[]>([])
   const [equipoId, setEquipoId] = useState('') // modo individual
   const [busqueda, setBusqueda] = useState('')
 
-  const [tipo, setTipo] = useState<TipoMantenimiento>('preventivo')
+  const [tipo, setTipo] = useState<TipoMantenimiento>(tipoInicial ?? 'preventivo')
   const [fecha, setFecha] = useState('')
   const [tecnico, setTecnico] = useState('')
   const [descripcion, setDescripcion] = useState('')

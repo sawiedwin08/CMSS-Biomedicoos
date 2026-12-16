@@ -1,4 +1,4 @@
-import { Boxes, CalendarClock, Shield, ShieldAlert, Wrench } from 'lucide-react'
+import { Boxes, CalendarClock, Gauge, Shield, ShieldAlert, Wrench } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import {
   Bar,
@@ -22,6 +22,7 @@ import {
   semaforoVencimiento,
 } from '../../entities/equipo'
 import { useAuth } from '../../shared/auth/AuthContext'
+import { cerrarAlClicFuera } from '../../shared/ui/overlay'
 import { listarEquipos } from '../inventario/equiposApi'
 import {
   obtenerTodasOrdenesTrabajo,
@@ -55,6 +56,19 @@ interface Alerta {
   equipo: Equipo
   dias: number
   estado: 'rojo' | 'amarillo'
+}
+
+// Texto relativo de vencimiento compartido por la tarjeta y el modal.
+function textoVencimiento(dias: number, sufijo: string): string {
+  if (dias < 0) return `vencido hace ${Math.abs(dias)} d`
+  if (dias === 0) return `${sufijo} hoy`
+  return `${sufijo} en ${dias} d`
+}
+
+interface AlertaAbierta {
+  titulo: string
+  sufijo: string
+  alertas: Alerta[]
 }
 
 // Etiqueta permanente de la dona: línea guía + nombre, conteo y porcentaje.
@@ -116,6 +130,7 @@ export function DashboardPage() {
   const [equipos, setEquipos] = useState<Equipo[]>([])
   const [ordenes, setOrdenes] = useState<OTRead[]>([])
   const [cargando, setCargando] = useState(true)
+  const [alertaAbierta, setAlertaAbierta] = useState<AlertaAbierta | null>(null)
 
   useEffect(() => {
     ;(async () => {
@@ -143,10 +158,21 @@ export function DashboardPage() {
       .map((k) => ({ key: k, label: etiquetaEstado(k), total: porEstadoMap.get(k) ?? 0 }))
       .filter((d) => d.total > 0)
 
+    // Última calibración por equipo: OT de tipo "calibración" completada más reciente.
+    const ultimaCalib = new Map<number, string>()
+    for (const o of ordenes) {
+      if (o.tipo !== 'calibracion' || o.estado !== 'completada' || !o.fecha_cierre) continue
+      const prev = ultimaCalib.get(o.equipo_id)
+      if (!prev || new Date(o.fecha_cierre) > new Date(prev)) {
+        ultimaCalib.set(o.equipo_id, o.fecha_cierre)
+      }
+    }
+
     // Alertas de vencimiento + estado de mantenimiento
     const invima: Alerta[] = []
     const garantia: Alerta[] = []
     const manto: Alerta[] = []
+    const calibracion: Alerta[] = []
     let mAlDia = 0
     let mPorVencer = 0
     let mAtrasado = 0
@@ -171,6 +197,19 @@ export function DashboardPage() {
       } else {
         mAlDia++
       }
+
+      // Calibración: solo equipos con periodicidad de calibración definida.
+      // La próxima = última calibración (de la OT completada) + periodicidad.
+      const perCal = e.periodicidad_calibracion
+      const perCalNorm = perCal?.trim().toLowerCase().replace(/\s+/g, '_')
+      if (perCal && perCalNorm && perCalNorm !== 'no_aplica' && e.id != null) {
+        const ultima = ultimaCalib.get(e.id) ?? null
+        const proxCal = proximoMantenimiento(ultima, perCal)
+        const sc = proxCal ? semaforoVencimiento(proxCal) : null
+        if (sc && sc.estado !== 'verde') {
+          calibracion.push({ equipo: e, dias: sc.dias, estado: sc.estado })
+        }
+      }
     }
 
     // Distribución del estado de mantenimiento (para la dona)
@@ -184,10 +223,11 @@ export function DashboardPage() {
     ordenar(invima)
     ordenar(garantia)
     ordenar(manto)
+    ordenar(calibracion)
 
     // Equipos que requieren atención (algún semáforo rojo)
     const conAlertaRoja = new Set<number>()
-    for (const a of [...invima, ...garantia, ...manto]) {
+    for (const a of [...invima, ...garantia, ...manto, ...calibracion]) {
       if (a.estado === 'rojo' && a.equipo.id != null) conAlertaRoja.add(a.equipo.id)
     }
 
@@ -209,6 +249,7 @@ export function DashboardPage() {
       invima,
       garantia,
       manto,
+      calibracion,
       otRecientes,
     }
   }, [equipos, ordenes])
@@ -352,19 +393,88 @@ export function DashboardPage() {
             icono={<Shield size={16} />}
             sufijo="vence"
             alertas={stats.invima}
+            onAbrir={setAlertaAbierta}
           />
           <ListaAlertas
             titulo="Garantías por vencer"
             icono={<CalendarClock size={16} />}
             sufijo="vence"
             alertas={stats.garantia}
+            onAbrir={setAlertaAbierta}
           />
           <ListaAlertas
             titulo="Mantenimiento atrasado"
             icono={<Wrench size={16} />}
             sufijo="programado"
             alertas={stats.manto}
+            onAbrir={setAlertaAbierta}
           />
+          <ListaAlertas
+            titulo="Calibraciones"
+            icono={<Gauge size={16} />}
+            sufijo="calibrar"
+            alertas={stats.calibracion}
+            onAbrir={setAlertaAbierta}
+          />
+        </div>
+      )}
+
+      {/* ===== Modal con la lista completa de una alerta ===== */}
+      {alertaAbierta && (
+        <div className="modal-overlay" onMouseDown={cerrarAlClicFuera(() => setAlertaAbierta(null))}>
+          <div className="modal card modal-ancho" onClick={(e) => e.stopPropagation()}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: 12,
+              }}
+            >
+              <h3 className="dash-tit" style={{ margin: 0 }}>
+                {alertaAbierta.titulo}
+                <span className="dash-contador">{alertaAbierta.alertas.length}</span>
+              </h3>
+              <button className="btn-ghost" onClick={() => setAlertaAbierta(null)}>
+                Cerrar
+              </button>
+            </div>
+            <div
+              className="docs-tabla-container dash-modal-scroll"
+              style={{ maxHeight: '65vh', overflowY: 'auto' }}
+            >
+              <table className="docs-tabla">
+                <thead>
+                  <tr>
+                    <th style={{ width: 24 }} />
+                    <th>Código</th>
+                    <th>Equipo</th>
+                    <th>Sede</th>
+                    <th>Servicio</th>
+                    <th>Estado</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {alertaAbierta.alertas.map((a) => (
+                    <tr key={a.equipo.id}>
+                      <td>
+                        <span className={`dash-dot dash-dot-${a.estado}`} />
+                      </td>
+                      <td style={{ fontWeight: 600 }}>{a.equipo.codigo_interno}</td>
+                      <td className="docs-nombre-col">{a.equipo.nombre}</td>
+                      <td>{a.equipo.sede_nombre || '—'}</td>
+                      <td>{a.equipo.servicio_nombre || '—'}</td>
+                      <td>
+                        <span className={`invima-venc invima-${a.estado}`}>
+                          {textoVencimiento(a.dias, alertaAbierta.sufijo)}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       )}
 
@@ -449,14 +559,33 @@ function ListaAlertas({
   icono,
   sufijo,
   alertas,
+  onAbrir,
 }: {
   titulo: string
   icono: React.ReactNode
   sufijo: string
   alertas: Alerta[]
+  onAbrir: (a: AlertaAbierta) => void
 }) {
+  const clickeable = alertas.length > 0
+  const abrir = () => clickeable && onAbrir({ titulo, sufijo, alertas })
   return (
-    <div className="card">
+    <div
+      className={`card${clickeable ? ' dash-alerta-click' : ''}`}
+      onClick={clickeable ? abrir : undefined}
+      role={clickeable ? 'button' : undefined}
+      tabIndex={clickeable ? 0 : undefined}
+      onKeyDown={
+        clickeable
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                abrir()
+              }
+            }
+          : undefined
+      }
+    >
       <h3 className="dash-tit">
         <span className="dash-alerta-ico">{icono}</span>
         {titulo}
@@ -474,16 +603,14 @@ function ListaAlertas({
                 <span className="muted"> · {a.equipo.nombre}</span>
               </span>
               <span className={`invima-venc invima-${a.estado}`}>
-                {a.dias < 0
-                  ? `vencido hace ${Math.abs(a.dias)} d`
-                  : a.dias === 0
-                    ? `${sufijo} hoy`
-                    : `${sufijo} en ${a.dias} d`}
+                {textoVencimiento(a.dias, sufijo)}
               </span>
             </li>
           ))}
-          {alertas.length > 5 && (
-            <li className="dash-lista-mas muted small">y {alertas.length - 5} más…</li>
+          {alertas.length > 5 ? (
+            <li className="dash-lista-mas muted small">y {alertas.length - 5} más… (ver todos)</li>
+          ) : (
+            <li className="dash-lista-mas muted small">Ver detalle →</li>
           )}
         </ul>
       )}

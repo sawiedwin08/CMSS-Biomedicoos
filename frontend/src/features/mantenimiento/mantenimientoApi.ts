@@ -36,6 +36,7 @@ export interface OTRead {
   estado: EstadoOT
   descripcion: string | null
   observaciones: string | null
+  observaciones_generales: string | null
   tecnico_id: number | null
   tecnico_nombre: string | null
   fecha_programada: string | null
@@ -54,6 +55,7 @@ export interface OTCreate {
   tipo: TipoMantenimiento
   descripcion?: string
   observaciones?: string
+  observaciones_generales?: string
   tecnico_id?: number
   tecnico_nombre?: string
   fecha_programada?: string

@@ -11,6 +11,7 @@ class OTBase(BaseModel):
     tipo: TipoMantenimiento = TipoMantenimiento.PREVENTIVO
     descripcion: str | None = Field(default=None, max_length=2000)
     observaciones: str | None = Field(default=None, max_length=2000)
+    observaciones_generales: str | None = Field(default=None, max_length=2000)
     tecnico_id: int | None = None
     tecnico_nombre: str | None = Field(default=None, max_length=200)
     fecha_programada: datetime | None = None
@@ -64,6 +65,9 @@ class PlantillaRutinaRead(BaseModel):
 
 
 class OTUpdate(OTBase):
+    # tipo opcional en actualización: si no viene, NO se debe pisar (evita que una
+    # actualización parcial, p. ej. al firmar la hoja, convierta la OT en 'preventivo').
+    tipo: TipoMantenimiento | None = None
     estado: EstadoOT | None = None
 
 

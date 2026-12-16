@@ -28,6 +28,7 @@ class OrdenTrabajo(Base, TimestampMixin):
     )
     descripcion: Mapped[str | None] = mapped_column(Text)
     observaciones: Mapped[str | None] = mapped_column(Text)
+    observaciones_generales: Mapped[str | None] = mapped_column(Text)
 
     tecnico_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
     tecnico_nombre: Mapped[str | None] = mapped_column(String(200))
