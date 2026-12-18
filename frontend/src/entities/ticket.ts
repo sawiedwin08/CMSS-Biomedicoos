@@ -63,13 +63,13 @@ export const ETIQUETA_ESTADO_T: Record<EstadoTicket, string> = {
 // Opciones que se ofrecen en los desplegables. Hardware y Software se quitaron
 // a propósito; siguen en ETIQUETA_CATEGORIA_T para mostrar tickets antiguos.
 export const CATEGORIAS_T: CategoriaTicket[] = [
+  'saludips',
+  'saludips_net',
+  'sisconfi',
   'red',
   'correo',
   'accesos',
   'impresion',
-  'saludips',
-  'sisconfi',
-  'saludips_net',
   'otro',
 ]
 export const ETIQUETA_CAUSA: Record<CausaTicket, string> = {
