@@ -8,11 +8,26 @@ import {
   ETIQUETA_PRIORIDAD,
   type PrioridadTicket,
 } from '../../entities/ticket'
-import { ComboBox } from '../../shared/ui/ComboBox'
-import { adjuntarPublico, crearTicket, listarAreas } from './soporteApi'
+import { adjuntarPublico, crearTicket } from './soporteApi'
 
 // En el formulario público solo se ofrecen 3 prioridades.
 const PRIORIDADES_PUB: PrioridadTicket[] = ['alta', 'media', 'baja']
+
+// Lista fija de áreas para la solicitud de tickets de Sistemas.
+// Es independiente del maestro de servicios que usan los demás módulos.
+const AREAS_SOPORTE = [
+  'IMAGENOLOGIA',
+  'SIAU',
+  'URGENCIAS',
+  'QUIROFANO',
+  'HOSPITALIZACION INTERMEDIOS',
+  'FARMACIA',
+  'LABORATORIO',
+  'HOSPITALIZACION TERCER PISO',
+  'HOSPITALIZACION CUARTO PISO',
+  'UCI',
+  'ADMINISTRATIVO',
+] as const
 
 function detalleError(err: unknown, p: string): string {
   return (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ?? p
@@ -23,7 +38,7 @@ export function SoportePage() {
     solicitante_nombre: '',
     solicitante_correo: '',
     area: '',
-    categoria: 'hardware' as CategoriaTicket,
+    categoria: '' as CategoriaTicket | '',
     prioridad: 'media' as PrioridadTicket,
     descripcion: '',
   })
@@ -32,7 +47,6 @@ export function SoportePage() {
   const [numero, setNumero] = useState<string | null>(null)
   const [copiado, setCopiado] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [areas, setAreas] = useState<string[]>([])
 
   function copiarNumero() {
     if (!numero) return
@@ -69,9 +83,6 @@ export function SoportePage() {
 
   useEffect(() => {
     document.title = 'CMSS-Soporte'
-    listarAreas()
-      .then(setAreas)
-      .catch(() => setAreas([]))
   }, [])
 
   function set<K extends keyof typeof f>(k: K, v: (typeof f)[K]) {
@@ -80,6 +91,10 @@ export function SoportePage() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
+    if (!f.categoria) {
+      setError('Selecciona una categoría.')
+      return
+    }
     setEnviando(true)
     setError(null)
     try {
@@ -149,7 +164,7 @@ export function SoportePage() {
                   solicitante_nombre: '',
                   solicitante_correo: '',
                   area: '',
-                  categoria: 'hardware',
+                  categoria: '',
                   prioridad: 'media',
                   descripcion: '',
                 })
@@ -173,17 +188,23 @@ export function SoportePage() {
             </label>
             <label className="field">
               <span>Servicio / Área / Dependencia</span>
-              <ComboBox
-                value={f.area}
-                onChange={(v) => set('area', v)}
-                options={areas}
-                placeholder="Escribe o elige de la lista…"
-                maxVisible={5}
-              />
+              <select value={f.area} onChange={(e) => set('area', e.target.value)}>
+                <option value="">Selecciona un área…</option>
+                {AREAS_SOPORTE.map((a) => (
+                  <option key={a} value={a}>
+                    {a}
+                  </option>
+                ))}
+              </select>
             </label>
             <label className="field">
               <span>Categoría *</span>
-              <select value={f.categoria} onChange={(e) => set('categoria', e.target.value as CategoriaTicket)}>
+              <select
+                value={f.categoria}
+                onChange={(e) => set('categoria', e.target.value as CategoriaTicket | '')}
+                required
+              >
+                <option value="">Selecciona una opción…</option>
                 {CATEGORIAS_T.map((c) => (
                   <option key={c} value={c}>
                     {ETIQUETA_CATEGORIA_T[c]}
